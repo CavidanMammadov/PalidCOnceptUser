@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="PalidArt.API/PalidArt.API.csproj" />
+  <Project Path="PalidArt.BL/PalidArt.BL.csproj" />
+  <Project Path="PalidArt.Core/PalidArt.Core.csproj" />
+  <Project Path="PalidArt.DAL/PalidArt.DAL.csproj" />
+</Solution>
