@@ -3,60 +3,38 @@
 public static class EmailBodyMaker
 {
     public static (string BodyHTML, string BodyPlainText) GetNewOrderMailBody(
-        string orderNumber, string customerName, string customerPhone, string? recipientPhone,
-        string deliveryMethod, string? deliveryAddress, DateTime deliveryTime, string deliveryInterval,
-        string? cardMessage, bool isAnonymous, string? customerNotes,
-        decimal itemsTotal, decimal deliveryFee, decimal totalAmount,
-        IEnumerable<(string Name, string? Size, int Quantity, decimal UnitPrice)> items,
-        string? failureReason = null)
+        string orderNumber, string customerName, string customerPhone, string? customerNotes, decimal totalAmount,
+        IEnumerable<(string Name, string? Notes, int Quantity, decimal UnitPrice)> items)
     {
-        var failed = failureReason is not null;
-        static string E(string? s) => System.Net.WebUtility.HtmlEncode(s ?? "-");
-        var deliveryLabel = deliveryMethod switch
-        {
-            "PickupFromStore" => "Mağazadan götürmə",
-            "FixedZoneCourier" => "Kuryer (sabit zona)",
-            "ManagerAssignedCourier" => "Kuryer (menecer təyinatlı)",
-            _ => deliveryMethod
-        };
+        static string E(string? s) => System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(s) ? "-" : s);
+        var list = items.ToList();
+        const string cell = "padding:8px 12px;border-bottom:1px solid #edf2f7";
 
-        var rows = string.Join("", items.Select(i =>
-            $"<tr><td style=\"padding:8px 12px;border-bottom:1px solid #edf2f7\">{E(i.Name)}{(string.IsNullOrWhiteSpace(i.Size) ? "" : " (" + E(i.Size) + ")")}</td>" +
-            $"<td style=\"padding:8px 12px;border-bottom:1px solid #edf2f7;text-align:center\">{i.Quantity}</td>" +
-            $"<td style=\"padding:8px 12px;border-bottom:1px solid #edf2f7;text-align:right\">{i.UnitPrice:0.00} AZN</td></tr>"));
-
-        string row(string l, string v) =>
-            $"<tr><td style=\"padding:10px 16px;border-bottom:1px solid #edf2f7;font-weight:600;background:#f8fafc;width:35%\">{l}</td><td style=\"padding:10px 16px;border-bottom:1px solid #edf2f7\">{v}</td></tr>";
+        var rows = string.Join("", list.Select(i =>
+            $"<tr><td style=\"{cell}\">{E(i.Name)}{(string.IsNullOrWhiteSpace(i.Notes) ? "" : "<br><small>" + E(i.Notes) + "</small>")}</td>" +
+            $"<td style=\"{cell};text-align:center\">{i.Quantity}</td>" +
+            $"<td style=\"{cell};text-align:right\">{i.UnitPrice:0.00} AZN</td>" +
+            $"<td style=\"{cell};text-align:right\">{i.UnitPrice * i.Quantity:0.00} AZN</td></tr>"));
 
         string html = $@"<!DOCTYPE html>
 <html lang=""az""><head><meta charset=""UTF-8""></head>
 <body style=""font-family:'Segoe UI',Tahoma,sans-serif;background:#f4f6f9;margin:0;padding:20px;color:#333"">
 <div style=""max-width:640px;margin:0 auto;background:#fff;border:1px solid #e1e6eb;border-radius:8px;overflow:hidden"">
-  <div style=""background:{(failed ? "#b91c1c" : "#be185d")};color:#fff;padding:22px;text-align:center""><h2 style=""margin:0;font-size:20px"">{(failed ? "Ödəniş Uğursuz – Sifariş" : "Yeni Sifariş")} #{E(orderNumber)}</h2></div>
+  <div style=""background:#3f2e22;color:#fff;padding:22px;text-align:center""><h2 style=""margin:0;font-size:20px"">Yeni sifariş #{E(orderNumber)}</h2></div>
   <div style=""padding:24px"">
-    <p style=""font-size:15px;line-height:1.5"">Hörmətli SMM,<br>{(failed ? "Aşağıdakı sifarişin <strong>ödənişi uğursuz oldu</strong> və sifariş təsdiqlənmədi." : "Saytdan yeni <strong>ödənilmiş sifariş</strong> daxil olub.")}</p>
-    <table style=""width:100%;border-collapse:collapse;font-size:14px;margin-bottom:20px"">
-      {(failed ? row("Uğursuzluq səbəbi", "<strong style=\"color:#b91c1c\">" + E(failureReason) + "</strong>") : "")}
-      {row("Müştəri", E(customerName))}
-      {row("Telefon", E(customerPhone))}
-      {row("Alıcının telefonu", E(recipientPhone))}
-      {row("Çatdırılma", E(deliveryLabel))}
-      {row("Ünvan", E(deliveryAddress))}
-      {row("Tarix / vaxt", E(deliveryTime.ToString("dd.MM.yyyy")) + " " + E(deliveryInterval))}
-      {row("Kart mesajı", E(cardMessage))}
-      {row("Anonim", isAnonymous ? "Bəli" : "Xeyr")}
-      {row("Müştəri qeydi", E(customerNotes))}
-    </table>
+    <p style=""font-size:15px;line-height:1.6"">Müştəri: <strong>{E(customerName)}</strong><br>Telefon: <strong>{E(customerPhone)}</strong><br>Qeyd: {E(customerNotes)}</p>
     <table style=""width:100%;border-collapse:collapse;font-size:14px"">
-      <tr style=""background:#f8fafc""><th style=""padding:8px 12px;text-align:left"">Məhsul</th><th style=""padding:8px 12px"">Say</th><th style=""padding:8px 12px;text-align:right"">Qiymət</th></tr>
+      <tr style=""background:#f8fafc""><th style=""padding:8px 12px;text-align:left"">Məhsul</th><th style=""padding:8px 12px"">Say</th><th style=""padding:8px 12px;text-align:right"">Qiymət</th><th style=""padding:8px 12px;text-align:right"">Məbləğ</th></tr>
       {rows}
     </table>
-    <p style=""text-align:right;font-size:14px;line-height:1.7"">Məhsullar: {itemsTotal:0.00} AZN<br>Çatdırılma: {deliveryFee:0.00} AZN<br><strong style=""font-size:16px"">Cəmi: {totalAmount:0.00} AZN</strong></p>
+    <p style=""text-align:right;font-size:16px""><strong>Cəmi: {totalAmount:0.00} AZN</strong></p>
   </div>
-  <div style=""background:#f8fafc;padding:14px;text-align:center;font-size:12px;color:#718096;border-top:1px solid #edf2f7"">Bu məktub <strong>PalidArtFlowers System</strong> tərəfindən avtomatik göndərilib.</div>
+  <div style=""background:#f8fafc;padding:14px;text-align:center;font-size:12px;color:#718096;border-top:1px solid #edf2f7"">Bu məktub <strong>PalidConcept</strong> saytından avtomatik göndərilib.</div>
 </div></body></html>";
 
-        string plain = $"{(failed ? "Ödəniş uğursuz" : "Yeni sifariş")} #{orderNumber}{(failed ? " (" + failureReason + ")" : "")}\nMüştəri: {customerName} ({customerPhone})\nÇatdırılma: {deliveryLabel}, {deliveryAddress}\nCəmi: {totalAmount:0.00} AZN";
+        var plain = $"Yeni sifariş #{orderNumber}\nMüştəri: {customerName} ({customerPhone})\n"
+            + string.Join("\n", list.Select(i => $"{i.Name} x {i.Quantity} = {i.UnitPrice * i.Quantity:0.00} AZN"))
+            + $"\nCəmi: {totalAmount:0.00} AZN";
         return (html, plain);
     }
 
@@ -114,7 +92,7 @@ public static class EmailBodyMaker
                     </table>
                 </div>
                 <div class=""footer"">
-                    <p style=""margin: 0;"">Bu məktub <strong>PalidArtFlowers System</strong> tərəfindən avtomatik generasiya olunmuşdur.</p>
+                    <p style=""margin: 0;"">Bu məktub <strong>PalidConcept System</strong> tərəfindən avtomatik generasiya olunmuşdur.</p>
                 </div>
             </div>
         </body>
@@ -133,7 +111,7 @@ E-poçt Ünvanı      : {email}
 Əlaqə Nömrəsi      : {phone}
 -------------------------------------------
 
-PalidArtFlowers Otomasyon Sistemi";
+PalidConcept Otomasyon Sistemi";
 
         return (html, plain);
     }
@@ -192,7 +170,7 @@ PalidArtFlowers Otomasyon Sistemi";
                     </table>
                 </div>
                 <div class=""footer"">
-                    <p style=""margin: 0;"">Bu məktub <strong>PalidArtFlowers System</strong> tərəfindən avtomatik generasiya olunmuşdur.</p>
+                    <p style=""margin: 0;"">Bu məktub <strong>PalidConcept System</strong> tərəfindən avtomatik generasiya olunmuşdur.</p>
                 </div>
             </div>
         </body>
@@ -211,13 +189,15 @@ E-poçt Ünvanı: {email}
 Əlaqə Nömrəsi: {phone}
 -------------------------------------------
 
-PalidArtFlowers Otomasyon Sistemi";
+PalidConcept Otomasyon Sistemi";
 
         return (html, plain);
     }
 
     public static (string BodyHTML, string BodyPlainText) GetContactMailBody(string fullName, string email, string phone, string message)
     {
+        // Formadan gələn mətn HTML kimi işlənməsin
+        static string H(string s) => System.Net.WebUtility.HtmlEncode(s);
         string html = $@"
         <!DOCTYPE html>
         <html lang=""az"">
@@ -256,28 +236,28 @@ PalidArtFlowers Otomasyon Sistemi";
                         </tr>
                         <tr>
                             <td class=""label"">Ad və Soyad</td>
-                            <td class=""value"">{fullName}</td>
+                            <td class=""value"">{H(fullName)}</td>
                         </tr>
                         <tr>
                             <td class=""label"">E-poçt Ünvanı</td>
-                            <td class=""value""><a href=""mailto:{email}"" style=""color: #1e1b4b; font-weight: 600; text-decoration: none;"">{email}</a></td>
+                            <td class=""value""><a href=""mailto:{H(email)}"" style=""color: #1e1b4b; font-weight: 600; text-decoration: none;"">{H(email)}</a></td>
                         </tr>
                         <tr>
                             <td class=""label"">Əlaqə Nömrəsi</td>
-                            <td class=""value"">{phone}</td>
+                            <td class=""value"">{H(phone)}</td>
                         </tr>
                         <tr>
                             <td colspan=""2"" class=""message-label"">Mesaj:</td>
                         </tr>
                         <tr>
                             <td colspan=""2"" class=""message-cell"">
-                                <div class=""message-box"">{message}</div>
+                                <div class=""message-box"">{H(message)}</div>
                             </td>
                         </tr>
                     </table>
                 </div>
                 <div class=""footer"">
-                    <p style=""margin: 0;"">Bu məktub <strong>PalidArtFlowers System</strong> tərəfindən avtomatik generasiya olunmuşdur.</p>
+                    <p style=""margin: 0;"">Bu məktub <strong>PalidConcept System</strong> tərəfindən avtomatik generasiya olunmuşdur.</p>
                 </div>
             </div>
         </body>
@@ -298,7 +278,7 @@ Mesaj:
 {message}
 -------------------------------------------
 
-PalidArtFlowers Otomasyon Sistemi";
+PalidConcept Otomasyon Sistemi";
 
         return (html, plain);
     }

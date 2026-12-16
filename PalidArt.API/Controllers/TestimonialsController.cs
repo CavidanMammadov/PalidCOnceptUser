@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using PalidArt.BL.DTOs.Testimonial;
 using PalidArt.BL.Services.Abstracts.Internal;
 
@@ -23,6 +24,7 @@ public class TestimonialsController : ControllerBase
     }
 
     [HttpPost]
+    [EnableRateLimiting("forms")]
     public async Task<IActionResult> Create([FromBody] TestimonialCreateDto dto)
     {
         await _testimonialService.CreateAsync(dto);

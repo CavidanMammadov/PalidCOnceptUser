@@ -6,6 +6,7 @@ namespace PalidArt.API.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
+[Authorize]
 public class WishlistsController(IWishlistService _service) : ControllerBase
 {
     [HttpGet]

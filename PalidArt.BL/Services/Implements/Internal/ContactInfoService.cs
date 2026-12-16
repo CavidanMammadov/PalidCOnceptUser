@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PalidArt.BL.Common.Wrappers;
 using PalidArt.BL.DTOs.ContactInfo;
+using PalidArt.BL.Exceptions.Common;
 using PalidArt.BL.Services.Abstracts.Internal;
 using PalidArt.Core.Entities;
 using PalidArt.DAL.Context;
@@ -21,7 +22,7 @@ public class ContactInfoService : IContactInfoService
     {
         var contactInfo = await _contactInfos.AsNoTracking().FirstOrDefaultAsync();
         if (contactInfo is null)
-            throw new KeyNotFoundException("Əlaqə məlumatları tapılmadı.");
+            throw new NotFoundException("Əlaqə məlumatları tapılmadı.");
 
         var contactInfoGetDTO = new ContactInfoGetDTO
         {

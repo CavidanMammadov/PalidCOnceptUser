@@ -55,7 +55,7 @@ public class CategoryService : ICategoryService
                 ImageUrl = c.ImageUrl,
                 CreatedAt = c.CreatedAt,
                 Products = c.Products
-                    .Where(p => !p.IsDeleted)
+                    .Where(p => !p.IsDeleted && p.IsActive)
                     .Select(p => new ProductCategoryDto
                     {
                         Id = p.Id,
@@ -76,19 +76,10 @@ public class CategoryService : ICategoryService
     {
         var cleanLang = CleanLang(langCode);
 
-        var includedIds = new HashSet<Guid>
-        {
-            Guid.Parse("369b61c1-d93a-44eb-f403-08df1b3822af"),
-            Guid.Parse("b1774094-1c77-4f73-f404-08df1b3822af"),
-            Guid.Parse("3166faaf-116b-4967-f405-08df1b3822af"),
-            Guid.Parse("566de5da-4bc6-4242-25cb-08df1bbc33af"),
-            Guid.Parse("abcfe0e2-a3af-4c8d-25cc-08df1bbc33af"),
-            Guid.Parse("67260c8d-65e3-4c7b-25cd-08df1bbc33af")
-        };
-
         return await _context.Categories
             .AsNoTracking()
-            .Where(x => !x.IsDeleted && x.IsActive && includedIds.Contains(x.Id))
+            // Ana səhifə üçün: içində satışda olan məhsul olan kateqoriyalar
+            .Where(x => !x.IsDeleted && x.IsActive && x.Products.Any(p => !p.IsDeleted && p.IsActive))
             .Select(x => new CategoryGetAllDto
             {
                 Id = x.Id,

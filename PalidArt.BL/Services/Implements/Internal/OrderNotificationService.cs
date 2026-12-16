@@ -32,29 +32,8 @@ public class OrderNotificationService : IOrderNotificationService
         _logger = logger;
     }
 
-    public Task NotifyNewOrderAsync(Guid orderId, CancellationToken ct = default)
-        => NotifyCoreAsync(orderId, null, ct);
-
-    public Task NotifyOrderFailedAsync(Guid orderId, string reason, CancellationToken ct = default)
-        => NotifyCoreAsync(orderId, string.IsNullOrWhiteSpace(reason) ? "Naməlum səbəb" : reason, ct);
-
-    private async Task NotifyCoreAsync(Guid orderId, string? failureReason, CancellationToken ct)
+    public async Task NotifyNewOrderAsync(Guid orderId, CancellationToken ct = default)
     {
-        var failed = failureReason is not null;
-
-        // Eyni sifariş üçün uğursuzluq bildirişi yalnız bir dəfə (istifadəçi səhifəni yeniləyə bilər)
-        if (failed)
-        {
-            try
-            {
-                if (await _context.Notifications.AnyAsync(n => n.OrderId == orderId && n.Type == "OrderFailed", ct))
-                    return;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Təkrar bildiriş yoxlanışı alınmadı (Notifications cədvəli varmı?)");
-            }
-        }
         var smmEmail = _configuration["Notification:SmmEmail"];
         var emailSent = false;
         string? errorMessage = null;
@@ -62,7 +41,6 @@ public class OrderNotificationService : IOrderNotificationService
         string customerName = "";
         decimal total = 0;
         string customerPhone = "";
-        string? recipientPhone = null;
         var itemsPayload = new List<object>();
 
         try
@@ -81,13 +59,12 @@ public class OrderNotificationService : IOrderNotificationService
             customerName = order.CustomerName;
             total = order.TotalAmount;
             customerPhone = order.CustomerPhone;
-            recipientPhone = order.RecipientPhone;
             itemsPayload = order.Items
                 .Where(i => !i.IsDeleted)
                 .Select(i => (object)new
                 {
                     name = i.Product?.Name ?? "Məhsul",
-                    size = i.SelectedSize?.ToString(),
+                    notes = i.AdditionalNotes,
                     quantity = i.Quantity,
                     unitPrice = i.UnitPrice
                 })
@@ -98,16 +75,13 @@ public class OrderNotificationService : IOrderNotificationService
 
             var items = order.Items
                 .Where(i => !i.IsDeleted)
-                .Select(i => (i.Product?.Name ?? "Məhsul", i.SelectedSize?.ToString(), i.Quantity, i.UnitPrice))
+                .Select(i => (i.Product?.Name ?? "Məhsul", i.AdditionalNotes, i.Quantity, i.UnitPrice))
                 .ToList();
 
             var body = EmailBodyMaker.GetNewOrderMailBody(
-                shortId, order.CustomerName, order.CustomerPhone, order.RecipientPhone,
-                order.DeliveryMethod.ToString(), order.DeliveryAdress, order.DeliveryTime,
-                order.DeliveryInterval, order.CardMessage, order.IsAnonymous, order.CustomerNotes,
-                order.ItemsTotal, order.DeliveryFee, order.TotalAmount, items, failureReason);
+                shortId, order.CustomerName, order.CustomerPhone, order.CustomerNotes, order.TotalAmount, items);
 
-            await _emailService.SendAsync(smmEmail, failed ? $"Ödəniş uğursuz - sifariş #{shortId} - {order.CustomerName}" : $"Yeni sifariş #{shortId} - {order.CustomerName}", body.BodyHTML);
+            await _emailService.SendAsync(smmEmail, $"Yeni sifariş #{shortId} - {order.CustomerName}", body.BodyHTML);
             emailSent = true;
         }
         catch (Exception ex)
@@ -116,13 +90,11 @@ public class OrderNotificationService : IOrderNotificationService
             _logger.LogError(ex, "SMM-ə sifariş emaili göndərilə bilmədi. OrderId: {OrderId}", orderId);
         }
 
-        var type = failed ? "OrderFailed" : "NewOrder";
-        var title = failed ? $"Ödəniş uğursuz #{shortId}" : $"Yeni sifariş #{shortId}";
-        var what = failed
-            ? $"{customerName} ({total:0.00} AZN) sifarişinin ödənişi uğursuz oldu ({failureReason})."
-            : $"{customerName} ({total:0.00} AZN) sifarişi qəbul olundu.";
+        const string type = "NewOrder";
+        var title = $"Yeni sifariş #{shortId}";
+        var what = $"{customerName} ({total:0.00} AZN) sifarişi qəbul olundu.";
         var message = emailSent
-            ? $"{what} SMM-ə email göndərildi."
+            ? $"{what} Email göndərildi."
             : $"{what} SMM-ə email GÖNDƏRİLMƏDİ: {errorMessage}";
 
         var notificationId = Guid.NewGuid();
@@ -156,7 +128,6 @@ public class OrderNotificationService : IOrderNotificationService
             orderNumber = shortId,
             customerName,
             customerPhone,
-            recipientPhone,
             items = itemsPayload,
             totalAmount = total,
             emailSent,

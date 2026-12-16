@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using PalidArt.BL.Common.Wrappers;
 using PalidArt.BL.DTOs.Product;
@@ -7,7 +8,7 @@ using PalidArt.DAL.Context;
 
 namespace PalidArt.BL.Services.Implements.Internal;
 
-public class ProductService(PalidArtDbContext context) : IProductService
+public class ProductService(PalidArtDbContext context, ICurrentUserService currentUser) : IProductService
 {
     private const int MaxPageSize = 100;
 
@@ -19,7 +20,7 @@ public class ProductService(PalidArtDbContext context) : IProductService
         var cleanLang = CleanLang(langCode);
         return await context.Products.AsNoTracking()
             .Where(x => !x.IsDeleted && x.IsActive)
-            .Select(p => ProjectListItem(p, cleanLang))
+            .Select(ListItem(cleanLang))
             .ToListAsync();
     }
 
@@ -44,7 +45,7 @@ public class ProductService(PalidArtDbContext context) : IProductService
         if (sortBy == ProductSortType.Default)
             query = query.OrderByDescending(x => x.CreatedAt);
 
-        var projected = query.Select(p => ProjectListItem(p, cleanLang));
+        var projected = query.Select(ListItem(cleanLang));
         projected = sortBy switch
         {
             ProductSortType.NameAsc => projected.OrderBy(x => x.Name),
@@ -59,6 +60,7 @@ public class ProductService(PalidArtDbContext context) : IProductService
     public async Task<ProductGetDTO?> GetProductByIdAsync(Guid id, string langCode = "az")
     {
         var cleanLang = CleanLang(langCode);
+        Guid.TryParse(currentUser.UserId, out var userId);
         return await context.Products.AsNoTracking()
             .Where(x => x.Id == id && !x.IsDeleted && x.IsActive)
             .Select(x => new ProductGetDTO
@@ -72,7 +74,8 @@ public class ProductService(PalidArtDbContext context) : IProductService
                 ImageUrl = x.ImageUrl,
                 Images = x.Images.Where(i => !i.IsDeleted).Select(i => new ProductImageDTO { ImageUrl = i.ImageUrl }).ToList(),
                 CategoryId = x.CategoryId,
-                CategoryName = x.Category.Name
+                CategoryName = x.Category.Name,
+                IsInWishlist = x.Wishlists.Any(w => w.UserId == userId)
             })
             .FirstOrDefaultAsync();
     }
@@ -87,11 +90,11 @@ public class ProductService(PalidArtDbContext context) : IProductService
             .OrderByDescending(x => x.CreatedAt)
             .Skip((page - 1) * take)
             .Take(take)
-            .Select(x => ProjectListItem(x, cleanLang))
+            .Select(ListItem(cleanLang))
             .ToListAsync();
     }
 
-    private static ProductGetAllDto ProjectListItem(Product product, string cleanLang) => new()
+    private static Expression<Func<Product, ProductGetAllDto>> ListItem(string cleanLang) => product => new ProductGetAllDto
     {
         Id = product.Id,
         CatagoryId = product.CategoryId,

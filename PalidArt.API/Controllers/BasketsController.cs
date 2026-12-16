@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using PalidArt.API.Extensions;
 using PalidArt.BL.Common.Wrappers;
 using PalidArt.BL.DTOs.Basket;
 using PalidArt.BL.Services.Abstracts.Internal;
@@ -11,7 +12,6 @@ namespace PalidArt.API.Controllers;
 public class BasketsController : ControllerBase
 {
     private readonly IBasketService _basketService;
-    private const string GuestIdCookieKey = "X-Guest-Id";
 
     public BasketsController(IBasketService basketService)
     {
@@ -84,26 +84,8 @@ public class BasketsController : ControllerBase
         // 1. Daxil olmuş istifadəçinin ID-sini JWT Claim-dən götürürük
         string? userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-        // 2. Əgər istifadəçi daxil olmayıbsa, Cookie-dən GuestId oxuyuruq və ya yenisini yaradırıq
-        string? guestId = null;
-
-        if (string.IsNullOrEmpty(userId))
-        {
-            if (!Request.Cookies.TryGetValue(GuestIdCookieKey, out guestId) || string.IsNullOrWhiteSpace(guestId))
-            {
-                guestId = Guid.NewGuid().ToString();
-
-                var cookieOptions = new CookieOptions
-                {
-                    HttpOnly = true,
-                    Secure = true, // HTTPS rejimində istifadə etmək üçün
-                    SameSite = SameSiteMode.Strict,
-                    Expires = DateTimeOffset.UtcNow.AddDays(30) // Cookie 30 gün saxlanılır
-                };
-
-                Response.Cookies.Append(GuestIdCookieKey, guestId, cookieOptions);
-            }
-        }
+        // 2. Daxil olmayıbsa, cookie-dəki GuestId (yoxdursa yaradılır)
+        var guestId = string.IsNullOrEmpty(userId) ? HttpContext.GetOrCreateGuestId() : null;
 
         return (userId, guestId);
     }

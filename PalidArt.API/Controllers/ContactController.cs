@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using PalidArt.BL.DTOs.Contact;
 using PalidArt.BL.Services.Abstracts.Internal;
 
@@ -17,6 +18,7 @@ public class ContactController : ControllerBase
     }
 
     [HttpPost]
+    [EnableRateLimiting("forms")]
     public async Task<IActionResult> Create([FromBody] CreateContactDTO dto)
     {
         var result = await _contactService.CreateContactAsync(dto);

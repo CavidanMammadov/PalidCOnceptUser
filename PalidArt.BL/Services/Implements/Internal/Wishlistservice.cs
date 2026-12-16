@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using PalidArt.BL.Common.Helpers;
 using PalidArt.BL.Common.Wrappers;
 using PalidArt.BL.DTOs;
 using PalidArt.BL.DTOs.Product;
@@ -14,12 +16,14 @@ namespace PalidArt.BL.Services.Implements.Internal;
 public class WishlistService : IWishlistService
 {
     private readonly PalidArtDbContext _context;
+    private readonly IHttpContextAccessor _http;
     private readonly DbSet<Wishlist> _wishlists;
     private readonly DbSet<Product> _products;
     private readonly ICurrentUserService _currentUserService;
 
-    public WishlistService(PalidArtDbContext context, ICurrentUserService currentUserService)
+    public WishlistService(PalidArtDbContext context, ICurrentUserService currentUserService, IHttpContextAccessor http)
     {
+        _http = http;
         _context = context;
         _wishlists = _context.Set<Wishlist>();
         _products = _context.Set<Product>();
@@ -29,6 +33,7 @@ public class WishlistService : IWishlistService
     public async Task<Response<WishlistGetDTO>> GetWishlistAsync(CancellationToken cancellationToken = default)
     {
         var userId = GetCurrentUserId();
+        var lang = RequestLanguage.Get(_http);
 
         var wishlist = await _wishlists.AsNoTracking()
             .Where(w => w.UserId == userId)
@@ -40,8 +45,8 @@ public class WishlistService : IWishlistService
                     .Select(p => new ProductGetDTO
                     {
                         Id = p.Id,
-                        Name = p.Name,
-                        Description = p.Description,
+                        Name = p.Translations.Where(t => t.LanguageCode.ToLower().StartsWith(lang)).Select(t => t.Name).FirstOrDefault() ?? p.Name,
+                        Description = p.Translations.Where(t => t.LanguageCode.ToLower().StartsWith(lang)).Select(t => t.Description).FirstOrDefault() ?? p.Description,
                         Price = p.Price,
                         DiscountedPrice = p.DiscountedPrice,
                         DisplayPrice = p.DiscountedPrice ?? p.Price,

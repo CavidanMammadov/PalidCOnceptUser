@@ -120,7 +120,8 @@ public class AuthService : IAuthService
             throw;
         }
 
-        return Response<string>.GetSuccessResponse(plainCode, "Təsdiq kodu uğurla göndərildi.");
+        // Kod yalnız email/SMS ilə gedir, API cavabında qaytarılmır
+        return Response<string>.GetSuccessResponse(null, "Təsdiq kodu uğurla göndərildi.");
     }
     #endregion
 

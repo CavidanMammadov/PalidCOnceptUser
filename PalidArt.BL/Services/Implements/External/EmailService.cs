@@ -12,8 +12,6 @@ public class EmailService(IOptions<SmtpSettings> smtpOptions) : IEmailService
     {
         var settings = smtpOptions.Value;
 
-        Console.WriteLine($"[SMTP DEBUG] Host='{settings.Host}' Port={settings.Port} User='{settings.UserName}' Pass='{settings.Password}' From='{settings.FromEmail}'");
-
         if (string.IsNullOrWhiteSpace(settings.Host) ||
             string.IsNullOrWhiteSpace(settings.UserName) ||
             string.IsNullOrWhiteSpace(settings.Password) ||
@@ -38,7 +36,9 @@ public class EmailService(IOptions<SmtpSettings> smtpOptions) : IEmailService
             Credentials = new NetworkCredential(settings.UserName, settings.Password)
         };
 
-        await client.SendMailAsync(message);
+        // SMTP cavab verməsə sifariş sorğusu uzun müddət asılı qalmasın
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await client.SendMailAsync(message, timeout.Token);
     }
 
 

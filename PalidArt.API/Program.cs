@@ -8,18 +8,39 @@ using PalidArt.Core.Entities.Identity;
 using PalidArt.DAL.Context;
 using System.Reflection;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 var _corsAllowAny = "allowAnyPolicy";
+
+// Qonaq səbəti cookie ilə işləyir: cookie üçün front ünvanları Cors:AllowedOrigins-də sadalanmalıdır
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(_corsAllowAny, policy =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
+        policy.AllowAnyMethod().AllowAnyHeader();
+
+        if (allowedOrigins.Length > 0)
+            policy.WithOrigins(allowedOrigins).AllowCredentials();
+        else
+            policy.AllowAnyOrigin();
     });
+});
+
+// Açıq (tokensiz) yazma endpoint-ləri üçün spam limiti: bir IP-dən dəqiqədə
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    foreach (var (policy, limit) in new[] { ("checkout", 5), ("otp", 5), ("forms", 5) })
+    {
+        options.AddPolicy(policy, http => RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1) }));
+    }
 });
 
 // BÜTÜN JSON VƏ CONTROLLER KONFİQURASİYALARINI BİR YERDƏ BİRLƏŞDİRDİK:
@@ -34,7 +55,7 @@ builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddDbContext<PalidArtDbContext>(options =>
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("Test"),
+        builder.Configuration.GetConnectionString("DefaultConnection"),
         sqlOptions =>
         {
             sqlOptions.EnableRetryOnFailure();
@@ -102,7 +123,7 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-//app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseSwagger();
 app.UseSwaggerUI(c =>
@@ -117,10 +138,11 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/", () => Results.Ok(new
 {
-    Message = "PalidConcept Admin API is running",
+    Message = "PalidConcept API is running",
     Environment = app.Environment.EnvironmentName,
     Time = DateTime.UtcNow
 }));

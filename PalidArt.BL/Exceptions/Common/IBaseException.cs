@@ -140,19 +140,3 @@ public class NotFoundException : Exception, IBaseException
     {
     }
 }
-public class PaymentException : Exception, IBaseException
-{
-    public int StatusCode { get; set; } = 915; 
-
-    public PaymentException() : base("Ödəniş zamanı xəta baş verdi.")
-    {
-    }
-
-    public PaymentException(string message) : base(message)
-    {
-    }
-
-    public PaymentException(string message, Exception innerException) : base(message, innerException)
-    {
-    }
-}

@@ -11,6 +11,9 @@ using ValidationException = FluentValidation.ValidationException;
 
 public class ExceptionHandlingMiddleware
 {
+    // Controller cavabları ilə eyni format (camelCase)
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private readonly RequestDelegate _next;
     private readonly ILogger<ExceptionHandlingMiddleware> _logger;
 
@@ -35,7 +38,7 @@ public class ExceptionHandlingMiddleware
                         "Sistemə giriş tələb olunur.",
                         ["Sistemə giriş tələb olunur."],
                         401);
-                    var json = JsonSerializer.Serialize(response);
+                    var json = JsonSerializer.Serialize(response, JsonOptions);
                     await context.Response.WriteAsync(json);
                 }
                 else if (context.Response.StatusCode == 403)
@@ -45,7 +48,7 @@ public class ExceptionHandlingMiddleware
                         "Forbidden",
                         ["Bu əməliyyat üçün icazəniz yoxdur."],
                         403);
-                    var json = JsonSerializer.Serialize(response);
+                    var json = JsonSerializer.Serialize(response, JsonOptions);
                     await context.Response.WriteAsync(json);
                 }
             }
@@ -76,18 +79,25 @@ public class ExceptionHandlingMiddleware
 
                 //SmtpCommandException smtpEx => (502, "Failed to send email", [smtpEx.Message]),
 
+                NotFoundException => (404, ex.Message, [ex.Message]),
+
                 IBaseException baseEx => (baseEx.StatusCode, ex.Message, [ex.Message]),
 
-                Exception e => (888, "Exception", [e.Message]),
+                InvalidOperationException => (400, ex.Message, [ex.Message]),
 
-                _ => (500, "Something went wrong", [])
+                UnauthorizedAccessException => (401, ex.Message, [ex.Message]),
+
+                // Kodda birbaşa "throw new Exception(mesaj)" ilə verilən istifadəçi xətaları
+                _ when ex.GetType() == typeof(Exception) => (400, ex.Message, [ex.Message]),
+
+                _ => (500, "Something went wrong", new List<string>())
             };
 
-
-            context.Response.StatusCode = statusCode;
+            // Layihənin daxili kodları (900+) body-də qalır, HTTP statusu isə standart olur
+            context.Response.StatusCode = statusCode < 600 ? statusCode : 400;
             var response = Response<NoContent>.GetFailureResponse(message, errors, statusCode);
 
-            var json = JsonSerializer.Serialize(response);
+            var json = JsonSerializer.Serialize(response, JsonOptions);
             await context.Response.WriteAsync(json);
         }
     }

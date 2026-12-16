@@ -25,7 +25,6 @@ public class PalidArtDbContext :DbContext
     public DbSet<ProductTranslation> ProductTranslations => Set<ProductTranslation>();
     public DbSet<Contact> Contacts { get; set; }
     public DbSet<ContactInfo> ContactInfos { get; set; }
-    public DbSet<OrderHistory> OrderHistories { get; set; }
     public DbSet<Notification> Notifications { get; set; }
     public DbSet<Room> Rooms { get; set; }
     public DbSet<RoomImage> RoomImages { get; set; }
@@ -57,8 +56,13 @@ public class PalidArtDbContext :DbContext
 
         foreach (var entry in ChangeTracker.Entries<AuditableEntity>())
         {
-            if (entry.State == EntityState.Added && entry.Entity.CreatedAt == default)
-                entry.Entity.CreatedAt = now;
+            if (entry.State == EntityState.Added)
+            {
+                if (entry.Entity.CreatedAt == default)
+                    entry.Entity.CreatedAt = now;
+                // Admin API ilə ortaq bazada CreatedBy sütunu məcburidir
+                entry.Entity.CreatedBy ??= "customer";
+            }
             else if (entry.State == EntityState.Modified)
                 entry.Entity.LastModifiedAt = now;
         }

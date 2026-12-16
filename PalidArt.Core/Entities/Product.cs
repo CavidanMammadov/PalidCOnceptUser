@@ -16,7 +16,6 @@ public class Product : AuditableEntity
     public string? ImageUrl { get; set; }
     public Guid CategoryId { get; set; }
     public Category Category { get; set; } = null!;
-    public Sizes Sizes { get; set; }
 
     public ICollection<ProductTranslation> Translations { get; set; } = new List<ProductTranslation>();
     public ICollection<ProductImage> Images { get; set; } = [];

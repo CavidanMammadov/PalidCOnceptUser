@@ -1,11 +1,13 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using PalidArt.BL.Common.Helpers;
 using PalidArt.BL.DTOs.Room;
 using PalidArt.BL.Services.Abstracts.Internal;
 using PalidArt.DAL.Context;
 
 namespace PalidArt.BL.Services.Implements.Internal;
 
-public class RoomService(PalidArtDbContext context) : IRoomService
+public class RoomService(PalidArtDbContext context, IHttpContextAccessor http) : IRoomService
 {
     public Task<List<RoomGetAllDto>> GetAllAsync() => context.Rooms.AsNoTracking()
         .Where(x => x.IsActive)
@@ -16,7 +18,10 @@ public class RoomService(PalidArtDbContext context) : IRoomService
         })
         .ToListAsync();
 
-    public Task<RoomGetByIdDto?> GetByIdAsync(Guid id) => context.Rooms.AsNoTracking()
+    public Task<RoomGetByIdDto?> GetByIdAsync(Guid id)
+    {
+        var lang = RequestLanguage.Get(http);
+        return context.Rooms.AsNoTracking()
         .Where(x => x.Id == id && x.IsActive)
         .Select(x => new RoomGetByIdDto
         {
@@ -33,7 +38,7 @@ public class RoomService(PalidArtDbContext context) : IRoomService
             {
                 Id = h.Id,
                 ProductId = h.ProductId,
-                ProductName = h.Product.Name,
+                ProductName = h.Product.Translations.Where(t => t.LanguageCode.ToLower().StartsWith(lang)).Select(t => t.Name).FirstOrDefault() ?? h.Product.Name,
                 ProductPrice = h.Product.Price,
                 ProductDiscountedPrice = h.Product.DiscountedPrice,
                 ProductDisplayPrice = h.Product.DiscountedPrice ?? h.Product.Price,
@@ -45,4 +50,5 @@ public class RoomService(PalidArtDbContext context) : IRoomService
             }).ToList()
         })
         .FirstOrDefaultAsync();
+    }
 }

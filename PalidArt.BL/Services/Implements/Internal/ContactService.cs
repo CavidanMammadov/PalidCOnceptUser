@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using PalidArt.API.Common.Helpers;
 using PalidArt.BL.Common.Models.MailModels;
 using PalidArt.BL.DTOs.Contact;
@@ -12,13 +13,16 @@ public class ContactService : IContactService
 {
     private readonly PalidArtDbContext _context;
     private readonly IEmailService _emailService;
+    private readonly ILogger<ContactService> _logger;
     private readonly MailKitConfiguration _mailKitConfiguration;
 
     public ContactService(
         PalidArtDbContext context,
         IEmailService emailService,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        ILogger<ContactService> logger)
     {
+        _logger = logger;
         _context = context;
         _emailService = emailService;
         _mailKitConfiguration = configuration.GetSection("MailKitOptions").Get<MailKitConfiguration>() ?? new();
@@ -51,7 +55,15 @@ public class ContactService : IContactService
             PlainTextBody = mailBody.BodyPlainText
         };
 
-        await _emailService.SendAsync(contactEmailModel.ToEmail, contactEmailModel.Subject, contactEmailModel.Body);
+        // Mesaj artıq bazadadır (admin paneldə görünür): email xətası müştəriyə xəta kimi qayıtmasın
+        try
+        {
+            await _emailService.SendAsync(contactEmailModel.ToEmail, contactEmailModel.Subject, contactEmailModel.Body);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Əlaqə mesajı email-i göndərilə bilmədi. ContactId: {ContactId}", contact.Id);
+        }
 
         return true;
     }

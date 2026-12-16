@@ -1,4 +1,3 @@
-﻿using PalidArt.BL.Common.Models.PaymentModels.Response;
 using PalidArt.BL.Common.Wrappers;
 using PalidArt.BL.DTOs.Order;
 
@@ -6,9 +5,9 @@ namespace PalidArt.BL.Services.Abstracts.Internal;
 
 public interface IOrderService
 {
-    Task<Response<KapitalCreateOrderResponse>> CheckoutAsync(string? userId, string? guestId, CheckoutRequest request);
-    Task<Response<OrderResponse>> ConfirmPaymentAsync(ConfirmPaymentDTO confirmDTO);
+    /// <summary>Səbəti sifarişə çevirir, səbəti boşaldır, email və admin bildirişi göndərir.</summary>
+    Task<Response<OrderResponse>> CheckoutAsync(string? userId, string? guestId, CheckoutRequest request);
 
-    /// <summary>Hər çatdırılma üsulunun haqqı (checkout-da göstərmək üçün; hesablama ilə eyni mənbədən).</summary>
-    IReadOnlyList<DeliveryFeeDTO> GetDeliveryFees();
+    /// <summary>Səbətdən WhatsApp qaiməsi hazırlayır. Səbətə toxunmur və sifariş yaratmır.</summary>
+    Task<Response<WhatsAppOrderDTO>> GetWhatsAppOrderAsync(string? userId, string? guestId, CancellationToken ct = default);
 }

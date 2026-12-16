@@ -1,5 +1,6 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using PalidArt.BL.Common;
+using PalidArt.BL.Common.Helpers;
 using PalidArt.BL.Common.Wrappers;
 using PalidArt.BL.DTOs.Basket;
 using PalidArt.BL.Exceptions.Common;
@@ -14,12 +15,14 @@ public class BasketService : IBasketService
     private const int MaxQuantityPerItem = 100;
 
     private readonly PalidArtDbContext _context;
+    private readonly IHttpContextAccessor _http;
     private readonly DbSet<Basket> _baskets;
     private readonly DbSet<BasketItem> _basketItems;
     private readonly DbSet<Product> _products;
 
-    public BasketService(PalidArtDbContext context)
+    public BasketService(PalidArtDbContext context, IHttpContextAccessor http)
     {
+        _http = http;
         _context = context;
         _baskets = _context.Set<Basket>();
         _basketItems = _context.Set<BasketItem>();
@@ -35,6 +38,7 @@ public class BasketService : IBasketService
     {
         ValidateUserOrGuest(userId, guestId);
 
+        var lang = RequestLanguage.Get(_http);
         var basket = await GetBasketQuery(userId, guestId)
             .AsNoTracking()
             .Select(b => new BasketGetDTO
@@ -44,17 +48,11 @@ public class BasketService : IBasketService
                 {
                     Id = i.Id,
                     ProductId = i.ProductId,
-                    ProductName = i.Product.Name,
+                    ProductName = i.Product.Translations.Where(t => t.LanguageCode.ToLower().StartsWith(lang)).Select(t => t.Name).FirstOrDefault() ?? i.Product.Name,
                     ProductImageUrl = i.Product.ImageUrl,
-                    SelectedSize = i.SelectedSize,
                     AdditionalNotes = i.AdditionalNotes,
-                    HasBalloons = i.HasBalloons,
-                    Gift = i.Gift,
-                    // Seçilmiş ölçünün qiyməti; ölçüsüz məhsulda Product.Price
-                    UnitPrice = i.Product.Sizes
-                        .Where(s => !s.IsDeleted && s.Size == i.SelectedSize)
-                        .Select(s => (decimal?)s.Price)
-                        .FirstOrDefault() ?? i.Product.Price,
+                    IsAvailable = i.Product.IsActive,
+                    UnitPrice = i.Product.DiscountedPrice ?? i.Product.Price,
                     Quantity = i.Quantity
                 }).ToList()
             })
@@ -68,9 +66,6 @@ public class BasketService : IBasketService
 
         foreach (var item in basket.Items)
         {
-            // Balon / hədiyyə əlavələri vahid qiymətə əlavə olunur
-            item.ExtrasPrice = ProductPricing.ResolveExtrasPrice(item.HasBalloons, item.Gift);
-            item.UnitPrice += item.ExtrasPrice;
             item.TotalPrice = item.UnitPrice * item.Quantity;
         }
 
@@ -93,17 +88,10 @@ public class BasketService : IBasketService
         ValidateQuantity(dto.Quantity);
 
         var product = await _products
-            .Include(p => p.Sizes)
-            .FirstOrDefaultAsync(p => p.Id == dto.ProductId && !p.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(p => p.Id == dto.ProductId && !p.IsDeleted && p.IsActive, cancellationToken);
 
         if (product is null)
             throw new NotFoundException("Məhsul tapılmadı.");
-
-        // Ölçünün bu məhsul üçün mövcud olub-olmadığını yoxlayır (səhv olsa exception atır)
-        ProductPricing.ResolveUnitPrice(product, dto.SelectedSize);
-
-        if (!Enum.IsDefined(dto.Gift))
-            throw new InvalidOperationException("Hədiyyə seçimi düzgün deyil.");
 
         var actor = userId ?? guestId ?? "Guest";
         var now = DateTime.UtcNow;
@@ -141,12 +129,10 @@ public class BasketService : IBasketService
         {
             existingItem = await _basketItems
                 .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(i => i.BasketId == basket.Id &&
-                                          i.ProductId == dto.ProductId &&
-                                          i.SelectedSize == dto.SelectedSize &&
-                                          i.HasBalloons == dto.HasBalloons &&
-                                          i.Gift == dto.Gift,
-                    cancellationToken);
+                .Where(i => i.BasketId == basket.Id && i.ProductId == dto.ProductId)
+                // Eyni məhsulun köhnə silinmiş sətirləri ola bilər: əvvəlcə aktiv olanı götürürük
+                .OrderBy(i => i.IsDeleted)
+                .FirstOrDefaultAsync(cancellationToken);
         }
 
         if (existingItem is not null)
@@ -179,10 +165,7 @@ public class BasketService : IBasketService
                 BasketId = basket.Id,
                 ProductId = dto.ProductId,
                 Quantity = dto.Quantity,
-                SelectedSize = dto.SelectedSize,
                 AdditionalNotes = dto.AdditionalNotes,
-                HasBalloons = dto.HasBalloons,
-                Gift = dto.Gift,
                 CreatedBy = actor
             };
 
@@ -333,10 +316,7 @@ public class BasketService : IBasketService
             {
                 var userItem = userBasket.Items.FirstOrDefault(i =>
                     !i.IsDeleted &&
-                    i.ProductId == guestItem.ProductId &&
-                    i.SelectedSize == guestItem.SelectedSize &&
-                    i.HasBalloons == guestItem.HasBalloons &&
-                    i.Gift == guestItem.Gift);
+                    i.ProductId == guestItem.ProductId);
 
                 if (userItem is not null)
                 {

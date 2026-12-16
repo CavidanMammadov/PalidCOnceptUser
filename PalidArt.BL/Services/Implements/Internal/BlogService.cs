@@ -28,7 +28,7 @@ public class BlogService : IBlogService
 
     public async Task<BlogGetById> GetByIdAsync(Guid id)
     {
-        var data = await _context.Blogs.Where(x => x.Id == id && x.IsDeleted == false).Select(x => new BlogGetById
+        var data = await _context.Blogs.Where(x => x.Id == id && x.IsDeleted == false && x.IsActive).Select(x => new BlogGetById
         {
             Id = x.Id,
             Title = x.Title,
@@ -42,8 +42,11 @@ public class BlogService : IBlogService
 
     public async Task<List<BlogGetAllDto>> GetWithPaginationAsync(int take, int page)
     {
+        page = Math.Max(page, 1);
+        take = Math.Clamp(take, 1, 100);
         var blogs = await _context.Blogs
-            .Where(x => x.IsDeleted == false)
+            .Where(x => x.IsDeleted == false && x.IsActive)
+            .OrderByDescending(x => x.CreatedAt)
             .Skip((page - 1) * take)
             .Take(take)
             .Select(x => new BlogGetAllDto
