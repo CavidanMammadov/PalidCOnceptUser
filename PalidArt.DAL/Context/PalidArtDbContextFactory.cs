@@ -17,7 +17,7 @@ public class PalidArtDbContextFactory : IDesignTimeDbContextFactory<PalidArtDbCo
             .AddEnvironmentVariables()
             .Build();
 
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
+        var connectionString = configuration.GetConnectionString("RemoteConnection")
             ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection konfiqurasiyada tapılmadı.");
 
         var options = new DbContextOptionsBuilder<PalidArtDbContext>().UseSqlServer(connectionString).Options;

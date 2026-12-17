@@ -55,7 +55,7 @@ builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddDbContext<PalidArtDbContext>(options =>
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("DefaultConnection"),
+        builder.Configuration.GetConnectionString("RemoteConnection"),
         sqlOptions =>
         {
             sqlOptions.EnableRetryOnFailure();
